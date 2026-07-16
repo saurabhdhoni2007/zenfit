@@ -20,7 +20,8 @@ class _HomeScreenState extends State<HomeScreen> {
   String name = 'Sourabh';
   double weight = 65;
   double goalWeight = 70;
-
+  String aiWorkoutTitle = "";
+  bool hasAIWorkout = false;
   @override
   void initState() {
     super.initState();
@@ -40,6 +41,10 @@ class _HomeScreenState extends State<HomeScreen> {
     final savedWeight = await AppDataService.getWeight();
 
     final savedGoalWeight = await AppDataService.getGoalWeight();
+    final savedAIWorkout =
+             await AppDataService.getAIWorkoutTitle() ?? "";
+
+    final hasWorkout = await AppDataService.hasAIWorkout();
 
     if (!mounted) return;
 
@@ -50,6 +55,8 @@ class _HomeScreenState extends State<HomeScreen> {
       name = savedName;
       weight = savedWeight;
       goalWeight = savedGoalWeight;
+      aiWorkoutTitle = savedAIWorkout;
+      hasAIWorkout = hasWorkout;
       isLoading = false;
     });
   }
@@ -187,7 +194,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           const SizedBox(height: 10),
 
                           Text(
-                            todayWorkout,
+                            hasAIWorkout ? aiWorkoutTitle : todayWorkout,
                             style: const TextStyle(
                               color: Colors.white,
                               fontSize: 25,
@@ -198,7 +205,9 @@ class _HomeScreenState extends State<HomeScreen> {
                           const SizedBox(height: 8),
 
                           Text(
-                            workoutCompleted
+                            hasAIWorkout
+                                ? 'Your AI generated workout is ready.'
+                                : workoutCompleted
                                 ? 'Great work! Your workout is saved.'
                                 : 'Complete your workout and keep the streak alive.',
                             style: const TextStyle(
@@ -223,7 +232,9 @@ class _HomeScreenState extends State<HomeScreen> {
                                 ),
                               ),
                               child: Text(
-                                workoutCompleted
+                                hasAIWorkout
+                                    ? 'START AI WORKOUT'
+                                    : workoutCompleted
                                     ? 'VIEW WORKOUT'
                                     : 'START WORKOUT',
                                 style: const TextStyle(

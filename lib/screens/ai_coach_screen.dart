@@ -1,5 +1,5 @@
 import 'dart:async';
-
+import '../services/app_data_service.dart';
 import 'package:flutter/material.dart';
 
 import '../services/gemini_service.dart';
@@ -16,6 +16,9 @@ class _AICoachScreenState extends State<AICoachScreen> {
   final ScrollController scrollController = ScrollController();
 
   bool isTyping = false;
+  bool isWorkoutResponse(String text) {
+    return text.contains("TITLE:") && text.contains("EXERCISES:");
+  }
 
   final List<Map<String, dynamic>> messages = [
     {
@@ -76,10 +79,74 @@ class _AICoachScreenState extends State<AICoachScreen> {
     setState(() {
       isTyping = false;
 
-      messages.add({'isUser': false, 'text': reply});
+      messages.add({
+        'isUser': false,
+        'text': reply,
+        'canSave': isWorkoutResponse(reply),
+      });
     });
 
     await scrollToBottom();
+  }
+
+  Future<void> saveWorkout(String text) async {
+    String title = "AI Workout";
+    bool nextLineIsTitle = false;
+    List<String> exercises = [];
+
+    bool readingExercises = false;
+
+    for (String line in text.split("\n")) {
+      line = line.trim();
+
+      if (line.startsWith("TITLE:") || line.startsWith("**TITLE:**")) {
+        title = line
+            .replaceFirst("TITLE:", "")
+            .replaceFirst("**TITLE:**", "")
+            .trim();
+
+        if (title.isEmpty) {
+          nextLineIsTitle = true;
+        }
+
+        continue;
+      }
+
+      if (nextLineIsTitle && line.isNotEmpty) {
+        title = line.replaceAll("*", "").trim();
+        nextLineIsTitle = false;
+        continue;
+      }
+
+      if (line.contains("EXERCISES")) {
+        readingExercises = true;
+        continue;
+      }
+
+      if (line.contains("NOTES")) {
+        readingExercises = false;
+      }
+
+      if (readingExercises && line.startsWith("-")) {
+        exercises.add(line.replaceFirst("-", "").trim());
+      }
+    }
+
+    if (exercises.isEmpty) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text("No workout found.")));
+
+      return;
+    }
+
+    await AppDataService.saveAIWorkout(title: title, exercises: exercises);
+
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text("Workout Saved Successfully ✅")),
+    );
   }
 
   void clearChat() {
@@ -169,7 +236,14 @@ class _AICoachScreenState extends State<AICoachScreen> {
 
                   final String text = message['text'] as String;
 
-                  return _MessageBubble(isUser: isUser, text: text);
+                  return _MessageBubble(
+                    isUser: isUser,
+                    text: text,
+                    canSave: message['canSave'] ?? false,
+                    onSave: () {
+                      saveWorkout(text);
+                    },
+                  );
                 },
               ),
             ),
@@ -254,8 +328,16 @@ class _AICoachScreenState extends State<AICoachScreen> {
 class _MessageBubble extends StatelessWidget {
   final bool isUser;
   final String text;
+  final bool canSave;
+  final VoidCallback? onSave;
 
-  const _MessageBubble({required this.isUser, required this.text});
+  const _MessageBubble({
+    super.key,
+    required this.isUser,
+    required this.text,
+    this.canSave = false,
+    this.onSave,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -266,23 +348,48 @@ class _MessageBubble extends StatelessWidget {
           maxWidth: MediaQuery.of(context).size.width * 0.82,
         ),
         margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
-        decoration: BoxDecoration(
-          color: isUser ? const Color(0xFFC8F135) : const Color(0xFF1B1B1D),
-          borderRadius: BorderRadius.only(
-            topLeft: const Radius.circular(19),
-            topRight: const Radius.circular(19),
-            bottomLeft: Radius.circular(isUser ? 19 : 5),
-            bottomRight: Radius.circular(isUser ? 5 : 19),
-          ),
-        ),
-        child: Text(
-          text,
-          style: TextStyle(
-            color: isUser ? Colors.black : Colors.white,
-            fontSize: 15,
-            height: 1.4,
-          ),
+        child: Column(
+          crossAxisAlignment: isUser
+              ? CrossAxisAlignment.end
+              : CrossAxisAlignment.start,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
+              decoration: BoxDecoration(
+                color: isUser
+                    ? const Color(0xFFC8F135)
+                    : const Color(0xFF1B1B1D),
+                borderRadius: BorderRadius.only(
+                  topLeft: const Radius.circular(19),
+                  topRight: const Radius.circular(19),
+                  bottomLeft: Radius.circular(isUser ? 19 : 5),
+                  bottomRight: Radius.circular(isUser ? 5 : 19),
+                ),
+              ),
+              child: Text(
+                text,
+                style: TextStyle(
+                  color: isUser ? Colors.black : Colors.white,
+                  fontSize: 15,
+                  height: 1.4,
+                ),
+              ),
+            ),
+
+            if (!isUser && canSave)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: ElevatedButton.icon(
+                  onPressed: onSave,
+                  icon: const Icon(Icons.save),
+                  label: const Text("Save Workout"),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFC8F135),
+                    foregroundColor: Colors.black,
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );

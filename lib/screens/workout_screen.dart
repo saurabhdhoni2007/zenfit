@@ -102,10 +102,17 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
 
   bool workoutSaved = false;
   bool isLoading = true;
+  bool isAIWorkout = false;
+String aiWorkoutTitle = "";
 
-  String get workoutTitle {
-    return workoutPlan[selectedDay]!["title"] as String;
+ String get workoutTitle {
+
+  if (isAIWorkout) {
+    return aiWorkoutTitle;
   }
+
+  return workoutPlan[selectedDay]!["title"] as String;
+}
 
   double get progress {
     if (exercises.isEmpty) return 0;
@@ -122,9 +129,29 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
   }
 
   Future<void> loadWorkout() async {
-    exercises = List<String>.from(
-      workoutPlan[selectedDay]!["exercises"],
-    );
+    final hasAIWorkout =
+    await AppDataService.hasAIWorkout();
+
+if (hasAIWorkout &&
+    selectedDay == DateTime.now().weekday) {
+
+  isAIWorkout = true;
+
+  aiWorkoutTitle =
+      await AppDataService.getAIWorkoutTitle() ?? "";
+
+  exercises =
+      await AppDataService.getAIWorkoutExercises();
+
+} else {
+
+  isAIWorkout = false;
+
+  exercises = List<String>.from(
+    workoutPlan[selectedDay]!["exercises"],
+  );
+
+}
 
     completed = List.generate(
       exercises.length,
@@ -180,6 +207,9 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
     }
 
     await AppDataService.completeWorkout();
+    if (isAIWorkout) {
+  await AppDataService.clearAIWorkout();
+}
 
     if (!mounted) return;
 
